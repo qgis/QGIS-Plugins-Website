@@ -25,6 +25,7 @@ def do_nothing(*args, **kwargs):
 TESTFILE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "testfiles"))
 
 
+@patch("plugins.validator._check_url_link", new=do_nothing)
 class UploadWithTokenTestCase(TestCase):
     fixtures = ["fixtures/auth.json"]
 
@@ -411,6 +412,7 @@ class UploadWithTokenTestCase(TestCase):
         )
 
 
+@patch("plugins.validator._check_url_link", new=do_nothing)
 class APIResponseTestCase(TestCase):
     """Test cases for API response improvements"""
 

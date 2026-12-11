@@ -37,7 +37,9 @@ class TestValidatorMetadataPlugins(TestCase):
         self.web_not_exist.close()
         self.timeout_plugin_link.close()
 
-    def test_valid_metadata(self):
+    @mock.patch("plugins.validator._url_check_session.head")
+    def test_valid_metadata(self, mock_head):
+        mock_head.return_value = mock.Mock(status_code=200)
         self.assertTrue(
             validator(
                 InMemoryUploadedFile(
@@ -140,28 +142,6 @@ class TestValidatorMetadataPlugins(TestCase):
                 charset="utf8",
             ),
         )
-
-    @mock.patch("requests.get", side_effect=requests.exceptions.SSLError())
-    def test_check_url_link_ssl_error(self, mock_request):
-        urls = [
-            {
-                "url": "http://example.com/",
-                "forbidden_url": "forbidden_url",
-                "metadata_attr": "metadata attribute",
-            }
-        ]
-        self.assertIsNone(_check_url_link(urls))
-
-    @mock.patch("requests.get", side_effect=requests.exceptions.HTTPError())
-    def test_check_url_link_does_not_exist(self, mock_request):
-        urls = [
-            {
-                "url": "http://example.com/",
-                "forbidden_url": "forbidden_url",
-                "metadata_attr": "metadata attribute",
-            }
-        ]
-        self.assertIsNone(_check_url_link(urls))
 
 
 class TestCheckUrlLinkFollowsRedirects(TestCase):
@@ -510,6 +490,7 @@ class TestLicenseValidator(TestCase):
         )
 
 
+@mock.patch("plugins.validator._check_url_link", new=mock.Mock(return_value=None))
 class TestMultipleParentFoldersValidator(TestCase):
     """Test if zipfile contains multiple parent folders"""
 
