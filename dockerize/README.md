@@ -193,3 +193,19 @@ make devweb-runserver
 ```sh
 make dbseed
 ```
+## Docker or Nix?
+
+The flake runs the development stack without Docker. The [Nix section](../CONTRIBUTING.md#nix) in CONTRIBUTING explains it. This table maps each development target to the command you run in the Nix shell.
+
+| Make target | In the Nix shell |
+|---|---|
+| `make devweb` and `make devweb-runserver` | `dev`, or `nix run .#dev` from outside the shell |
+| `make devweb-migrate` | `manage migrate` |
+| `make devweb-makemigrations app=plugins` | `manage makemigrations plugins` |
+| `make dbseed` | `db-reset`, which also recreates the database |
+| `make dbrestore` | `db-restore`, which reads `latest-gis.dmp` from `QGISPLUGINS_BACKUP_DIR` |
+| `make devweb-runtests` | `tests`, or `nix flake check` for the full CI run |
+| `make devweb-shell` | `manage shell` |
+| `make rebuild_index` | `manage rebuild_index` |
+
+The production commands have no Nix equivalent here. Production still runs the Docker stack.

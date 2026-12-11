@@ -1,6 +1,8 @@
 import ast
+import importlib.util
 import os
 import sys
+from pathlib import Path
 
 from celery.schedules import crontab
 from settings import *
@@ -10,9 +12,14 @@ from datetime import timedelta
 
 from django.contrib.staticfiles.storage import ManifestStaticFilesStorage
 
-DEBUG = ast.literal_eval(os.environ.get("DEBUG", "True"))
+DEBUG = os.environ.get("DEBUG", "True").strip().lower() in ("1", "true", "yes")
 THUMBNAIL_DEBUG = DEBUG
-ALLOWED_HOSTS = ["*"]
+
+# Public hostnames, comma separated. Unset, the Docker stack answers any host.
+_domains = os.environ.get("DOMAIN_NAME", "")
+_hosts = [host.strip() for host in _domains.split(",") if host.strip()]
+ALLOWED_HOSTS = _hosts or ["*"]
+CSRF_TRUSTED_ORIGINS = [f"https://{host}" for host in _hosts]
 
 # Absolute filesystem path to the directory that will hold user-uploaded files.
 # Example: "/var/www/example.com/media/"
@@ -106,19 +113,33 @@ INSTALLED_APPS = [
     "allauth.socialaccount.providers.telegram",
 ]
 
+
+def _db(name: str, legacy: str, default: str) -> str:
+    """Read a database setting, preferring the name the Nix infrastructure passes.
+
+    docker-compose still passes the DATABASE_* names, so they work as a fallback.
+    """
+    return os.environ.get(name) or os.environ.get(legacy) or default
+
+
+# The defaults reach a local PostgreSQL over its unix socket.
 DATABASES = {
     "default": {
         "ENGINE": "django.contrib.gis.db.backends.postgis",
-        "NAME": os.environ["DATABASE_NAME"],
-        "USER": os.environ["DATABASE_USERNAME"],
-        "PASSWORD": os.environ["DATABASE_PASSWORD"],
-        "HOST": os.environ["DATABASE_HOST"],
-        "PORT": 5432,
+        "NAME": _db("DB_NAME", "DATABASE_NAME", "qgisplugins"),
+        "USER": _db("DB_USER", "DATABASE_USERNAME", "qgisplugins"),
+        "PASSWORD": _db("DB_PASSWORD", "DATABASE_PASSWORD", ""),
+        "HOST": _db("DB_HOST", "DATABASE_HOST", "/var/run/postgresql"),
+        "PORT": _db("DB_PORT", "DATABASE_PORT", "5432"),
         "TEST": {
             "NAME": "unittests",
         },
     }
 }
+
+# GeoDjango loads libgdal and libgeos with ctypes, which cannot search the Nix store.
+GDAL_LIBRARY_PATH = os.environ.get("GDAL_LIBRARY_PATH")
+GEOS_LIBRARY_PATH = os.environ.get("GEOS_LIBRARY_PATH")
 
 PAGINATION_DEFAULT_PAGINATION = 20
 PAGINATION_DEFAULT_PAGINATION_HUB = 30
@@ -191,7 +212,7 @@ REST_FRAMEWORK = {
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }
 
-GEOIP_PATH = "/var/opt/maxmind/"
+GEOIP_PATH = os.environ.get("GEOIP_PATH", "/var/opt/maxmind/")
 METABASE_DOWNLOAD_STATS_URL = os.environ.get("METABASE_DOWNLOAD_STATS_URL", "/metabase")
 CELERY_RESULT_BACKEND = "rpc://"
 CELERY_BROKER_URL = os.environ.get("BROKER_URL", "amqp://rabbitmq:5672")
@@ -555,24 +576,29 @@ NAVIGATION_MENU = [
 # Must be the last!
 DJANGO_LOCAL_SETTINGS = os.environ.get("DJANGO_LOCAL_SETTINGS", "settings_local.py")
 
-try:
-    from pathlib import Path
 
+def apply_local_settings_override(namespace: dict[str, object]) -> bool:
+    """Copy every upper-case name from the local settings file into namespace.
+
+    DJANGO_LOCAL_SETTINGS may be a bare filename, resolved next to this module,
+    or an absolute path, which is how a declarative deployment points at a file
+    provisioned outside the source tree.
+
+    Returns True when the file exists and was applied. A settings module that
+    imports this one and assigns more values can call it again at its end, so
+    the local file keeps the last word.
+    """
     local_settings_path = Path(__file__).parent / DJANGO_LOCAL_SETTINGS
-    if local_settings_path.exists():
-        import importlib.util
+    if not local_settings_path.exists():
+        return False
 
-        spec = importlib.util.spec_from_file_location(
-            "settings_local", local_settings_path
-        )
-        settings_local = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(settings_local)
-        for setting in dir(settings_local):
-            if setting.isupper():
-                globals()[setting] = getattr(settings_local, setting)
-    else:
-        raise ImportError(
-            f"Local settings file {DJANGO_LOCAL_SETTINGS} does not exist."
-        )
-except ImportError:
-    pass
+    spec = importlib.util.spec_from_file_location("settings_local", local_settings_path)
+    override = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(override)
+    for setting in dir(override):
+        if setting.isupper():
+            namespace[setting] = getattr(override, setting)
+    return True
+
+
+apply_local_settings_override(globals())

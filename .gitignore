@@ -72,7 +72,10 @@ qgis-app/templates/flatpages/sustaining_members.html
 .vscode
 .vscode-extensions
 
-# NixOS
+# Nix: development state, the build result symlink and direnv's cache
+.state/
+result
+result-*
 .direnv
 
 # Menu

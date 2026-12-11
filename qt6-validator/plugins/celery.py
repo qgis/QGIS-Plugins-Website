@@ -17,4 +17,17 @@ app.conf.update(
     result_serializer="json",
 )
 
+# The Nix dev stack shares a broker folder with the site instead of RabbitMQ.
+_broker_folder = os.environ.get("CELERY_BROKER_FOLDER")
+if _broker_folder:
+    app.conf.update(
+        broker_url="filesystem://",
+        broker_transport_options={
+            "data_folder_in": _broker_folder,
+            "data_folder_out": _broker_folder,
+            "control_folder": os.path.join(_broker_folder, "control"),
+        },
+        result_backend=None,
+    )
+
 app.autodiscover_tasks(["plugins.tasks"])

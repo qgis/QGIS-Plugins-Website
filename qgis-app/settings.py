@@ -173,10 +173,13 @@ INSTALLED_APPS = [
     "matomo",
 ]
 
+# SitePreference belongs to the preferences app, whose package we cannot write to.
+MIGRATION_MODULES = {"preferences": "base.preferences_migrations"}
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": ["templates"],
+        "DIRS": [os.path.join(SITE_ROOT, "templates")],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": (
@@ -347,12 +350,14 @@ if DEBUG:
         "debug_toolbar.panels.redirects.RedirectsPanel",
     ]
 
-BROKER_URL = "amqp://guest:guest@%s:5672//" % os.environ["RABBITMQ_HOST"]
+BROKER_URL = "amqp://guest:guest@%s:5672//" % os.environ.get(
+    "RABBITMQ_HOST", "localhost"
+)
 RESULT_BACKEND = BROKER_URL
 CELERY_BROKER_URL = BROKER_URL
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 
-GEOIP_PATH = "/var/opt/maxmind/"
+GEOIP_PATH = os.environ.get("GEOIP_PATH", "/var/opt/maxmind/")
 # Token access and refresh validity
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(days=15),
