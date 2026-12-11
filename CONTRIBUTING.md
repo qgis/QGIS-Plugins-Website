@@ -216,7 +216,7 @@ The flake gives you the whole development stack without Docker. It brings Python
 
 #### Start the site
 
-1. Start the database, webpack, the Celery worker and the site with `nix run .#dev`.
+1. Start the database, webpack, the Celery workers and the site with `nix run .#dev`.
 2. In a second terminal, enter the development shell with `nix develop`. If you use direnv, `cd` into the checkout and run `direnv allow` once instead.
 3. The first time, load the fixtures with `db-reset`.
 4. Open http://localhost:8000/ in your browser.
@@ -225,7 +225,7 @@ The flake gives you the whole development stack without Docker. It brings Python
 
 | Command | What it does |
 |---|---|
-| `dev` | Starts the database, webpack, the Celery worker and the site on port 8000. Ctrl-C stops them all. |
+| `dev` | Starts the database, webpack, the Celery workers and the site on port 8000. Ctrl-C stops them all. |
 | `manage` | Runs a Django management command, for example `manage createsuperuser`. |
 | `tests` | Runs the Django test suite, or the test labels you pass. |
 | `db-reset` | Drops and recreates the database, migrates it and loads the fixtures. |
@@ -233,6 +233,7 @@ The flake gives you the whole development stack without Docker. It brings Python
 | `fetch-geoip` | Downloads the GeoLite2 City database into `.state/geoip`. |
 | `runserver` | Runs only the Django development server. |
 | `celery-worker` | Runs only the Celery worker. |
+| `qt6-worker` | Runs only the Qt6 check worker. It needs Linux. |
 | `webpack-watch` | Runs only the webpack watcher. |
 | `dev-help` | Lists these commands again. |
 
@@ -244,7 +245,9 @@ The shell also installs the pre-commit hooks, so you no longer need the `maindev
 
 The stack needs no configuration. The shell exports the database socket and the paths, and `settings_nix.py` builds on `settings_docker.py`. To change something, create `qgis-app/settings_local.py` from the template as described above. It still applies last.
 
-The stack needs no RabbitMQ. Django and the Celery worker pass tasks through a folder in `.state/celery`, so the security scan of an upload runs in the background, as it does in production. Tasks that fetch from the site, such as the `plugins.xml` rebuild, ask your local server, never plugins.qgis.org. The Qt6 check needs its own container, so its tasks wait in the queue.
+The stack needs no RabbitMQ. Django and the two Celery workers pass tasks through a folder in `.state/celery`, so the security scan and the Qt6 check of an upload run in the background, as they do in production. Tasks that fetch from the site, such as the `plugins.xml` rebuild, ask your local server, never plugins.qgis.org.
+
+The Qt6 check runs `pyqt5_to_pyqt6.py` from the [pyqgis4-checker](https://github.com/qgis/pyqgis4-checker) flake, with QGIS 4 from nixpkgs and no Docker. That flake builds on Linux only, so on macOS the Qt6 check stays in progress.
 
 `dev` downloads the GeoIP database on its first start. Plugin downloads fail until it is in place, so run `fetch-geoip` if you started offline.
 
@@ -271,6 +274,7 @@ QGISPLUGINS_BACKUP_DIR = '/home/you/data/plugins.qgis.org/backups'
 |---|---|
 | `qgis-plugins-manage` | The `manage.py` wrapper, for `migrate` and `collectstatic`. |
 | `qgis-plugins-celery` | Celery with the `plugins` app loaded. Run `qgis-plugins-celery worker` and `qgis-plugins-celery beat`. |
+| `qgis-plugins-qt6-worker` | The Qt6 check worker, from the separate `qgis-plugins-qt6-worker` package, so QGIS stays out of the site's closure. It consumes the `qt6` queue. Linux only. |
 | `qgis-plugins-uwsgi` | uWSGI with the Python 3 plugin, which nginx reaches over the uwsgi protocol. |
 | `fetch-geoip` | Downloads `GeoLite2-City.mmdb` into the folder you pass. Point `GEOIP_PATH` at it. |
 
@@ -279,7 +283,6 @@ The package also publishes its program names, the WSGI module, the settings modu
 Some parts still need work before the site can run from the closure alone:
 
 - `get_sustaining_members` writes into `qgis-app/templates`, which is read-only inside the closure. It needs its own path setting.
-- The Qt6 check runs QGIS in its own container. The flake does not package it.
 - RabbitMQ is the host's job.
 
 
