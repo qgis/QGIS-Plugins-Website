@@ -6,6 +6,15 @@ on:
   push:
     branches:
       - master
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -44,7 +53,35 @@ jobs:
       - name: Test the build-report table generators
         run: python -m unittest discover -s scripts/tests -v
 
+  # The Django tests, the package build and a NixOS boot of the service.
   test:
+    runs-on: ubuntu-latest
+    needs:
+      - lint
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The virtual machine check needs more disk than a runner ships with.
+      - name: Reclaim disk space for the Nix store
+        uses: wimpysworld/nothing-but-nix@b2574ec1cf1462bee0a34de0fb6ff11ad3c43cb2 # main on 2026-11-20
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          # Authenticated fetches keep the run under the anonymous GitHub API limit.
+          extra_nix_config: |
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enable the Nix cache
+        uses: DeterminateSystems/magic-nix-cache-action@8941f279e15828abcd2fc8fbb7cd282ab00972a7 # main on 2026-11-20
+
+      - name: Run the checks
+        run: nix flake check --print-build-logs
+
+  # Production still runs the Docker image, so keep auditing what it installs.
+  docker:
     runs-on: ubuntu-latest
     needs:
       - lint
@@ -57,36 +94,18 @@ jobs:
       - name: Generate the .env file
         run: cp .env.template .env
 
-
-      - name: Run docker-compose build
-        run: docker compose build
+      - name: Build the dev image
+        run: docker compose build devweb
 
       - name: Run the containers
         run: docker compose up -d db devweb
-
-
-      - name: Wait for the containers to start
-        run: sleep 30
-
-      - name: Run test
-        run: |
-          docker compose exec -T devweb bash -c '
-            set -e  # Exit immediately if any command fails
-            python manage.py makemigrations &&
-            python manage.py migrate &&
-            python manage.py test
-          '
 
       # Audits what the image actually resolved to, rather than what
       # REQUIREMENTS.txt asks for: the floors there are ranges, and most CVEs
       # land in transitive packages that are never named in that file.
       #
       # Report-only for now (|| true), matching the Grype posture in docker.yml.
-      # Flip to a failing gate once the baseline is clean -- the sweep in this
-      # branch took it from 54 findings to the residue left in unmaintained
-      # dependencies.
       - name: Audit Python dependencies (pip-audit)
-        if: always()
         run: |
           {
             echo '## pip-audit'
