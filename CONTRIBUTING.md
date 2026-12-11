@@ -38,6 +38,8 @@ If you follow the QGIS discussion lists, QEP's etc. you will see that the use of
 
 ## 🏃Before you start
 
+You can develop with Docker or with Nix. The [Nix section](#nix) explains the flake, which runs the development stack without Docker. The rest of this page uses Docker, which also runs production today.
+
 This project requires [Docker](https://www.docker.com/) and [Docker Compose](https://docs.docker.com/compose/) to run the development and production environments.
 Please ensure both are installed on your system before proceeding.
 
@@ -206,25 +208,79 @@ For development in a containerized environment using VSCode:
 
 - Attach to the `qgis-plugins-devweb` container to work on the website.
 
-- For pre-commit and git hooks:
-
-  1. Install dependencies inside the `maindev` container:
-
-    ```bash
-    make maindev-install-dep
-    ```
-
-  2. Attach to the `qgis-plugins-maindev` container to run pre-commit checks and perform git operations. The repository is located at `/srv/app` within the container.
+- For pre-commit and git hooks, use the [Nix development shell](#nix). It installs the hooks when you enter it.
 
 ### Nix
 
-Run the following command on this project root folder:
+The flake gives you the whole development stack without Docker. It brings Python, Node and a PostgreSQL with PostGIS that keeps its data inside your checkout. You need [Nix](https://nixos.org/) with flakes turned on.
 
-```sh
-nix-shell
-./vscode.sh
+#### Start the site
+
+1. Start the database, webpack, the Celery worker and the site with `nix run .#dev`.
+2. In a second terminal, enter the development shell with `nix develop`. If you use direnv, `cd` into the checkout and run `direnv allow` once instead.
+3. The first time, load the fixtures with `db-reset`.
+4. Open http://localhost:8000/ in your browser.
+
+#### Commands in the development shell
+
+| Command | What it does |
+|---|---|
+| `dev` | Starts the database, webpack, the Celery worker and the site on port 8000. Ctrl-C stops them all. |
+| `manage` | Runs a Django management command, for example `manage createsuperuser`. |
+| `tests` | Runs the Django test suite, or the test labels you pass. |
+| `db-reset` | Drops and recreates the database, migrates it and loads the fixtures. |
+| `db-restore` | Replaces the database with a `pg_dump` archive. |
+| `fetch-geoip` | Downloads the GeoLite2 City database into `.state/geoip`. |
+| `runserver` | Runs only the Django development server. |
+| `celery-worker` | Runs only the Celery worker. |
+| `webpack-watch` | Runs only the webpack watcher. |
+| `dev-help` | Lists these commands again. |
+
+Everything the stack writes lives in `.state/`: the database, uploads, the search index, the Celery queue and the GeoIP database. Delete that folder to start again from nothing.
+
+The shell also installs the pre-commit hooks, so you no longer need the `maindev` container for them.
+
+#### Configuration
+
+The stack needs no configuration. The shell exports the database socket and the paths, and `settings_nix.py` builds on `settings_docker.py`. To change something, create `qgis-app/settings_local.py` from the template as described above. It still applies last.
+
+The stack needs no RabbitMQ. Django and the Celery worker pass tasks through a folder in `.state/celery`, so the security scan of an upload runs in the background, as it does in production. Tasks that fetch from the site, such as the `plugins.xml` rebuild, ask your local server, never plugins.qgis.org. The Qt6 check needs its own container, so its tasks wait in the queue.
+
+`dev` downloads the GeoIP database on its first start. Plugin downloads fail until it is in place, so run `fetch-geoip` if you started offline.
+
+To work against a copy of the live site, set these two values in `settings_local.py`:
+
+```python
+MEDIA_ROOT = '/home/you/data/plugins.qgis.org/media'
+QGISPLUGINS_BACKUP_DIR = '/home/you/data/plugins.qgis.org/backups'
 ```
-TODO: Install all dependecies when running nix-shell.
+
+`db-restore` then picks up `latest-gis.dmp` from that folder, and the uploads the restored rows point to resolve against the same media.
+
+#### Checks and formatting
+
+`nix flake check` runs the Django test suite against PostGIS inside the build sandbox. It also builds the package and the bundles. On Linux, it boots a NixOS virtual machine that runs the package under systemd. CI runs the same command.
+
+`nix fmt` formats the Nix and shell files.
+
+#### Deployment
+
+`nix build` produces the application closure. The flake exports no NixOS module, because the QGIS infrastructure's `qgis.djangoApp` module already manages PostgreSQL, nginx and certificates.
+
+| Program | Purpose |
+|---|---|
+| `qgis-plugins-manage` | The `manage.py` wrapper, for `migrate` and `collectstatic`. |
+| `qgis-plugins-celery` | Celery with the `plugins` app loaded. Run `qgis-plugins-celery worker` and `qgis-plugins-celery beat`. |
+| `qgis-plugins-uwsgi` | uWSGI with the Python 3 plugin, which nginx reaches over the uwsgi protocol. |
+| `fetch-geoip` | Downloads `GeoLite2-City.mmdb` into the folder you pass. Point `GEOIP_PATH` at it. |
+
+The package also publishes its program names, the WSGI module, the settings module and a base `uwsgi.ini`, so a host configuration can read them instead of repeating them. A deployment sets the variables from [Where each setting comes from](#where-each-setting-comes-from) and keeps its secrets in the file `DJANGO_LOCAL_SETTINGS` points to.
+
+Some parts still need work before the site can run from the closure alone:
+
+- `get_sustaining_members` writes into `qgis-app/templates`, which is read-only inside the closure. It needs its own path setting.
+- The Qt6 check runs QGIS in its own container. The flake does not package it.
+- RabbitMQ is the host's job.
 
 
 ### Setup git-hooks and local linting

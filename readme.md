@@ -44,7 +44,7 @@
     <li><a href="#️-tech-stack"> 🛠️ Tech Stack </a></li>
     <li><a href="#️-data-model"> 🗄️ Data Model </a></li>
     <li><a href="#-token-based-authentication"> 🔑 Token-based Authentication </a></li>
-    <li><a href="#-using-the-nix-shell"> 🧊 Using the Nix Shell </a></li>
+    <li><a href="#-using-nix"> 🧊 Using Nix </a></li>
     <li><a href="#-contributing"> ✨ Contributing </a></li>
     <li><a href="#-have-questions"> 🙋 Have Questions? </a></li>
     <li><a href="#-contributors"> 🧑‍💻👩‍💻 Contributors </a></li>
@@ -93,6 +93,7 @@ This project is licensed under the GPL-2.0 License. See the [COPYING](./COPYING)
 QGIS-Plugins-Website/
 ├── 🐳 dockerize/               # Docker-related setup and configuration
 ├── 🖼️ img/                     # Images and media assets for this README
+├── 🧊 nix/                     # The parts the flake imports
 ├── 🤖 playwright/              # End-to-end tests using Playwright
 ├── 🛰️ qgis-app/                # Main Django application source code
 ├── 🗝️ auth.json                # Authentication credentials for the Playwright test
@@ -103,7 +104,7 @@ QGIS-Plugins-Website/
 ├── 📖 README.md                # Project overview and documentation (this file)
 ├── 📦 REQUIREMENTS-dev.txt     # Python dependencies for development
 ├── ⚙️ setup.cfg                # Flake8 configuration file
-├── 🧊 shell.nix                # Nix shell environment definition
+├── ❄️ flake.nix                # Nix flake: development shell, dev stack, package and checks
 └── 🖥️ vscode.sh*                # VSCode helper script for Nix shell environment
 ```
 
@@ -172,9 +173,9 @@ curl \
 
 ![-----------------------------------------------------](./img/green-gradient.png)
 
-## 🧊 Using the Nix Shell
+## 🧊 Using Nix
 
-Please refer to the [Nix section](./CONTRIBUTING.md#nix) in [CONTRIBUTING.md](./CONTRIBUTING.md).
+Run `nix run .#dev` to start the database, webpack and the site without Docker. The [Nix section](./CONTRIBUTING.md#nix) in [CONTRIBUTING.md](./CONTRIBUTING.md) explains the development shell, the checks and the package.
 
 ![-----------------------------------------------------](./img/green-gradient.png)
 
