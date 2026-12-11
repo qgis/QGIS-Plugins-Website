@@ -11,6 +11,9 @@ app.config_from_object("plugins.celery")
 
 logger = get_task_logger(__name__)
 
+# The Docker image installs the checker here. Nix points at its own package.
+PYQT5_TO_PYQT6 = os.environ.get("PYQT5_TO_PYQT6", "/usr/local/bin/pyqt5_to_pyqt6.py")
+
 
 @app.task(name="plugins.tasks.run_check_qt6.run_qgis_script")
 def run_qgis_script(plugin_version_pk: int, package_path: str):
@@ -35,7 +38,7 @@ def run_qgis_script(plugin_version_pk: int, package_path: str):
             zip_ref.extractall(tmp_dir)
         logger.debug(f"Zip extract in {tmp_dir}")
 
-        command = ["/usr/local/bin/pyqt5_to_pyqt6.py", tmp_dir, "--dry_run"]
+        command = [PYQT5_TO_PYQT6, tmp_dir, "--dry_run"]
         logger.debug(f"Command : {' '.join(command)}")
 
         result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
