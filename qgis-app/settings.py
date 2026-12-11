@@ -173,6 +173,9 @@ INSTALLED_APPS = [
     "matomo",
 ]
 
+# SitePreference belongs to the preferences app, whose package we cannot write to.
+MIGRATION_MODULES = {"preferences": "base.preferences_migrations"}
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
