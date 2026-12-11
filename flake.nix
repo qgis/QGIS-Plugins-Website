@@ -38,6 +38,7 @@
       imports = [
         inputs.treefmt-nix.flakeModule
 
+        ./nix/flake/checks.nix
         ./nix/flake/formatter.nix
         ./nix/flake/packages.nix
         ./nix/flake/shells.nix
