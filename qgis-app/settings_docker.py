@@ -1,6 +1,8 @@
 import ast
+import importlib.util
 import os
 import sys
+from pathlib import Path
 
 from celery.schedules import crontab
 from settings import *
@@ -574,24 +576,29 @@ NAVIGATION_MENU = [
 # Must be the last!
 DJANGO_LOCAL_SETTINGS = os.environ.get("DJANGO_LOCAL_SETTINGS", "settings_local.py")
 
-try:
-    from pathlib import Path
 
+def apply_local_settings_override(namespace: dict[str, object]) -> bool:
+    """Copy every upper-case name from the local settings file into namespace.
+
+    DJANGO_LOCAL_SETTINGS may be a bare filename, resolved next to this module,
+    or an absolute path, which is how a declarative deployment points at a file
+    provisioned outside the source tree.
+
+    Returns True when the file exists and was applied. A settings module that
+    imports this one and assigns more values can call it again at its end, so
+    the local file keeps the last word.
+    """
     local_settings_path = Path(__file__).parent / DJANGO_LOCAL_SETTINGS
-    if local_settings_path.exists():
-        import importlib.util
+    if not local_settings_path.exists():
+        return False
 
-        spec = importlib.util.spec_from_file_location(
-            "settings_local", local_settings_path
-        )
-        settings_local = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(settings_local)
-        for setting in dir(settings_local):
-            if setting.isupper():
-                globals()[setting] = getattr(settings_local, setting)
-    else:
-        raise ImportError(
-            f"Local settings file {DJANGO_LOCAL_SETTINGS} does not exist."
-        )
-except ImportError:
-    pass
+    spec = importlib.util.spec_from_file_location("settings_local", local_settings_path)
+    override = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(override)
+    for setting in dir(override):
+        if setting.isupper():
+            namespace[setting] = getattr(override, setting)
+    return True
+
+
+apply_local_settings_override(globals())
