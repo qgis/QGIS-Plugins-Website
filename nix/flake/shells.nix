@@ -16,6 +16,9 @@
     let
       inherit (self'.packages) fetchGeoip;
 
+      # Linux only, like the checker it runs.
+      qt6Worker = self'.packages.qgis-plugins-qt6-worker or null;
+
       mkDevScript =
         name: runtimeInputs:
         pkgs.writeShellApplication {
@@ -31,30 +34,43 @@
       ];
 
       # To add a helper, write nix/scripts/<name>.sh and add a line here.
-      scripts = lib.mapAttrs mkDevScript {
-        celery-worker = djangoTools;
-        db = [
-          postgresql
-          pkgs.coreutils
-        ];
-        db-init = [ postgresql ];
-        db-reset = djangoTools;
-        db-restore = djangoTools ++ [ pkgs.coreutils ];
-        dev-help = [ pkgs.coreutils ];
-        manage = djangoTools;
-        runserver = djangoTools;
-        tests = djangoTools;
-        webpack-watch = djangoTools ++ [ nodejs ];
-      };
+      scripts = lib.mapAttrs mkDevScript (
+        {
+          celery-worker = djangoTools;
+          db = [
+            postgresql
+            pkgs.coreutils
+          ];
+          db-init = [ postgresql ];
+          db-reset = djangoTools;
+          db-restore = djangoTools ++ [ pkgs.coreutils ];
+          dev-help = [ pkgs.coreutils ];
+          manage = djangoTools;
+          runserver = djangoTools;
+          tests = djangoTools;
+          webpack-watch = djangoTools ++ [ nodejs ];
+        }
+        // lib.optionalAttrs (qt6Worker != null) {
+          qt6-worker = [
+            qt6Worker.pythonEnv
+            pkgs.coreutils
+          ];
+        }
+      );
 
-      devEnv = geoEnv // {
-        # What nix/scripts/require-dev-shell.sh looks for.
-        QGISPLUGINS_DEV_SHELL = "1";
+      devEnv =
+        geoEnv
+        // {
+          # What nix/scripts/require-dev-shell.sh looks for.
+          QGISPLUGINS_DEV_SHELL = "1";
 
-        DJANGO_SETTINGS_MODULE = "settings_nix";
+          DJANGO_SETTINGS_MODULE = "settings_nix";
 
-        PGDATABASE = "qgisplugins";
-      };
+          PGDATABASE = "qgisplugins";
+        }
+        // lib.optionalAttrs (qt6Worker != null) {
+          PYQT5_TO_PYQT6 = lib.getExe qt6Worker.checker;
+        };
 
       devStack = (import inputs.process-compose-flake.lib { inherit pkgs; }).makeProcessCompose {
         name = "dev";
@@ -78,7 +94,7 @@
       apps.dev = {
         type = "app";
         program = lib.getExe devStack;
-        meta.description = "Start the database, webpack, the Celery worker and the development server";
+        meta.description = "Start the database, webpack, the Celery workers and the development server";
       };
 
       devShells.default = pkgs.mkShell (

@@ -2,8 +2,10 @@
   perSystem =
     {
       geoEnv,
+      lib,
       nodejs,
       pkgs,
+      pyqgis4-checker,
       python,
       pythonEnv,
       ...
@@ -38,6 +40,11 @@
       packages = {
         inherit qgis-plugins fetchGeoip;
         default = qgis-plugins;
+      }
+      // lib.optionalAttrs (pyqgis4-checker != null) {
+        qgis-plugins-qt6-worker = pkgs.callPackage ../qt6-worker.nix {
+          inherit pyqgis4-checker python;
+        };
       };
     };
 }

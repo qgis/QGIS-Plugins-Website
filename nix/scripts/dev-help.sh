@@ -6,7 +6,7 @@ cat <<'HELP'
 
 QGIS Plugins development environment
 
-  dev             start the database, webpack, the worker and the site on :8000
+  dev             start the database, webpack, the workers and the site on :8000
   manage          run a Django management command
   tests           run the Django test suite
   db-reset        drop and recreate the database, migrate, load the fixtures
@@ -14,6 +14,7 @@ QGIS Plugins development environment
   fetch-geoip     download the GeoLite2 City database
   runserver       run only the development server
   celery-worker   run only the Celery worker
+  qt6-worker      run only the Qt6 check worker (Linux)
   webpack-watch   run only the webpack watcher
 
   dev-help        show this again

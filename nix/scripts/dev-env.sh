@@ -19,5 +19,8 @@ export STATIC_ROOT="${PROJECT_ROOT}/.state/static"
 # A subdirectory, because rebuilding the index removes this directory.
 export HAYSTACK_WHOOSH_PATH="${PROJECT_ROOT}/.state/search/whoosh_index"
 
+# The site, its worker and the Qt6 worker pass tasks through this folder.
+export CELERY_BROKER_FOLDER="${PROJECT_ROOT}/.state/celery"
+
 export GEOIP_DIR="${PROJECT_ROOT}/.state/geoip"
 export GEOIP_PATH="${GEOIP_DIR}/"

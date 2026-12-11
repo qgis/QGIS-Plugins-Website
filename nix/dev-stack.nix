@@ -65,5 +65,9 @@
         webpack.condition = "process_log_ready";
       };
     };
+  }
+  # The Qt6 check runs on Linux only, like the checker it calls.
+  // lib.optionalAttrs (scripts ? qt6-worker) {
+    qt6-worker.command = scripts.qt6-worker;
   };
 }

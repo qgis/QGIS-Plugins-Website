@@ -2,7 +2,7 @@
 # The other parts receive these as module arguments.
 {
   perSystem =
-    { pkgs, ... }:
+    { inputs', pkgs, ... }:
 
     let
       python = pkgs.python313;
@@ -11,6 +11,10 @@
     {
       _module.args = {
         inherit python;
+
+        # The checker builds on Linux only, so the Qt6 parts are Linux only.
+        pyqgis4-checker =
+          if pkgs.stdenv.hostPlatform.isLinux then inputs'.pyqgis4-checker.packages.default else null;
 
         pythonEnv = pkgs.callPackage ../python.nix { inherit python; };
 

@@ -3,17 +3,22 @@
 
   inputs = {
     # nixpkgs is pinned centrally for every QGIS repository. Bump it there.
-    nixpkgs-version = {
-      url = "github:QGIS/qgis-nixpkgs-version";
-      # This project does not use nixpkgs-unstable.
-      inputs.nixpkgs-unstable.follows = "";
-    };
+    nixpkgs-version.url = "github:QGIS/qgis-nixpkgs-version";
 
     nixpkgs.follows = "nixpkgs-version/nixpkgs-26-05";
 
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
       inputs.nixpkgs-lib.follows = "nixpkgs";
+    };
+
+    # The Qt6 check. It takes QGIS 4 from nixpkgs-version's nixpkgs-unstable.
+    pyqgis4-checker = {
+      url = "github:Xpirix/pyqgis4-checker/nix_flake_environment";
+      inputs = {
+        nixpkgs-version.follows = "nixpkgs-version";
+        flake-parts.follows = "flake-parts";
+      };
     };
 
     process-compose-flake = {

@@ -42,6 +42,18 @@
         nixos-service = pkgs.testers.runNixOSTest (
           import ../tests/nixos-service.nix { inherit geoipDb postgresql qgis-plugins; }
         );
+      }
+      // lib.optionalAttrs (self'.packages ? qgis-plugins-qt6-worker) {
+        qt6-tests =
+          let
+            qt6Worker = self'.packages.qgis-plugins-qt6-worker;
+          in
+          pkgs.runCommand "qt6-tests" {
+            nativeBuildInputs = [ qt6Worker.pythonEnv ];
+            src = ../../qt6-validator;
+            PYQT5_TO_PYQT6 = lib.getExe qt6Worker.checker;
+            CELERY_BROKER_URL = "memory://";
+          } (builtins.readFile ../tests/qt6-tests.sh);
       };
     };
 }

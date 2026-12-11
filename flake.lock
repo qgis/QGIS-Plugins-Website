@@ -36,10 +36,26 @@
         "type": "github"
       }
     },
+    "nixpkgs-unstable": {
+      "locked": {
+        "lastModified": 1796840808,
+        "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "nixpkgs-version": {
       "inputs": {
         "nixpkgs-26-05": "nixpkgs-26-05",
-        "nixpkgs-unstable": []
+        "nixpkgs-unstable": "nixpkgs-unstable"
       },
       "locked": {
         "lastModified": 1786239184,
@@ -70,6 +86,35 @@
         "type": "github"
       }
     },
+    "pyqgis4-checker": {
+      "inputs": {
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "pyqgis4-checker",
+          "nixpkgs-version",
+          "nixpkgs-unstable"
+        ],
+        "nixpkgs-version": [
+          "nixpkgs-version"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796988202,
+        "narHash": "sha256-vUE27kvKWBNb6x5/rSticnQTPncOu+A3qULrDvp8ZnM=",
+        "owner": "Xpirix",
+        "repo": "pyqgis4-checker",
+        "rev": "fab7685442b8ff9d5276e2de0922bc6e7d1a7e4e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Xpirix",
+        "ref": "nix_flake_environment",
+        "repo": "pyqgis4-checker",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "flake-parts": "flake-parts",
@@ -79,6 +124,7 @@
         ],
         "nixpkgs-version": "nixpkgs-version",
         "process-compose-flake": "process-compose-flake",
+        "pyqgis4-checker": "pyqgis4-checker",
         "treefmt-nix": "treefmt-nix"
       }
     },
