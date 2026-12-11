@@ -10,9 +10,14 @@ from datetime import timedelta
 
 from django.contrib.staticfiles.storage import ManifestStaticFilesStorage
 
-DEBUG = ast.literal_eval(os.environ.get("DEBUG", "True"))
+DEBUG = os.environ.get("DEBUG", "True").strip().lower() in ("1", "true", "yes")
 THUMBNAIL_DEBUG = DEBUG
-ALLOWED_HOSTS = ["*"]
+
+# Public hostnames, comma separated. Unset, the Docker stack answers any host.
+_domains = os.environ.get("DOMAIN_NAME", "")
+_hosts = [host.strip() for host in _domains.split(",") if host.strip()]
+ALLOWED_HOSTS = _hosts or ["*"]
+CSRF_TRUSTED_ORIGINS = [f"https://{host}" for host in _hosts]
 
 # Absolute filesystem path to the directory that will hold user-uploaded files.
 # Example: "/var/www/example.com/media/"
@@ -106,14 +111,24 @@ INSTALLED_APPS = [
     "allauth.socialaccount.providers.telegram",
 ]
 
+
+def _db(name: str, legacy: str, default: str) -> str:
+    """Read a database setting, preferring the name the Nix infrastructure passes.
+
+    docker-compose still passes the DATABASE_* names, so they work as a fallback.
+    """
+    return os.environ.get(name) or os.environ.get(legacy) or default
+
+
+# The defaults reach a local PostgreSQL over its unix socket.
 DATABASES = {
     "default": {
         "ENGINE": "django.contrib.gis.db.backends.postgis",
-        "NAME": os.environ["DATABASE_NAME"],
-        "USER": os.environ["DATABASE_USERNAME"],
-        "PASSWORD": os.environ["DATABASE_PASSWORD"],
-        "HOST": os.environ["DATABASE_HOST"],
-        "PORT": 5432,
+        "NAME": _db("DB_NAME", "DATABASE_NAME", "qgisplugins"),
+        "USER": _db("DB_USER", "DATABASE_USERNAME", "qgisplugins"),
+        "PASSWORD": _db("DB_PASSWORD", "DATABASE_PASSWORD", ""),
+        "HOST": _db("DB_HOST", "DATABASE_HOST", "/var/run/postgresql"),
+        "PORT": _db("DB_PORT", "DATABASE_PORT", "5432"),
         "TEST": {
             "NAME": "unittests",
         },
