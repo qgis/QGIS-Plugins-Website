@@ -37,8 +37,8 @@ If you follow the QGIS discussion lists, QEP's etc. you will see that the use of
 
 
 ## 🏃Before you start
- 
-This project requires [Docker](https://www.docker.com/) and [Docker Compose](https://docs.docker.com/compose/) to run the development and production environments.  
+
+This project requires [Docker](https://www.docker.com/) and [Docker Compose](https://docs.docker.com/compose/) to run the development and production environments.
 Please ensure both are installed on your system before proceeding.
 
 ![Docker logo](https://www.docker.com/wp-content/uploads/2022/03/Moby-logo.png)
@@ -97,6 +97,30 @@ cp qgis-app/settings_local.py.templ qgis-app/settings_local.py
 - Edit settings_local.py file and set your environment variables
 
 **IMPORTANT NOTE**: As we are migrating to a declarative based infrastructure, it is preferable to use the `settings_local.py` file for all new Django variables. This file is ignored when commiting so please make sure you define your new variables with an example value (**NOT THE REAL ONE FOR SECRETS AND PASSWORDS**) inside the `settings_local.py.templ` file.
+
+### Where each setting comes from
+
+The settings read their configuration from two places. The environment holds whatever changes between a laptop, Docker and production. `settings_local.py` holds secrets and anything that has no environment variable. It loads last, so a value you set there wins.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DEBUG` | `True` | Accepts `true`, `1` or `yes` in any case. Turn it off on any public server. |
+| `DOMAIN_NAME` | unset | Public hostnames, comma separated. It fills `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`. While it is unset, the site answers any host. |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | `qgisplugins`, `qgisplugins`, empty, `/var/run/postgresql`, `5432` | The database connection. The `DATABASE_*` names from `.env` still work. |
+| `MEDIA_ROOT` | `/home/web/media/` | Where uploaded plugin packages are kept. |
+| `STATIC_ROOT` | `/home/web/static/` | Where `collectstatic` writes. |
+| `HAYSTACK_WHOOSH_PATH` | `qgis-app/whoosh_index` | Where the search index lives. |
+| `GEOIP_PATH` | `/var/opt/maxmind/` | The folder that holds `GeoLite2-City.mmdb`, which counts downloads per country. |
+| `GDAL_LIBRARY_PATH`, `GEOS_LIBRARY_PATH` | unset | Explicit paths to libgdal and libgeos. Leave them unset unless Django cannot find the libraries. |
+| `RABBITMQ_HOST`, `BROKER_URL` | `localhost`, `amqp://rabbitmq:5672` | The Celery broker. `BROKER_URL` is the one Celery uses. |
+| `SECRET_KEY` | unset | The signing key. You can also set it in `settings_local.py`. |
+| `DJANGO_LOCAL_SETTINGS` | `settings_local.py` | The local settings file. A bare name means the file next to `settings_docker.py`. An absolute path can point anywhere. |
+
+The settings also read the e-mail, Sentry, Metabase and LDAP variables. `.env.template` lists them with example values.
+
+When the database host starts with `/`, PostgreSQL reads it as the directory of a unix socket. That suits a local PostgreSQL. docker-compose passes its own host name instead.
+
+Rebuilding the search index deletes the `HAYSTACK_WHOOSH_PATH` directory and creates it again. Point it at a subdirectory of a volume, never at the mountpoint itself, or the rebuild fails.
 
 ### Spin up the development environment
 
@@ -183,7 +207,7 @@ For development in a containerized environment using VSCode:
 - Attach to the `qgis-plugins-devweb` container to work on the website.
 
 - For pre-commit and git hooks:
-  
+
   1. Install dependencies inside the `maindev` container:
 
     ```bash
