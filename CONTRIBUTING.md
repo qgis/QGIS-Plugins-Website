@@ -37,8 +37,10 @@ If you follow the QGIS discussion lists, QEP's etc. you will see that the use of
 
 
 ## 🏃Before you start
- 
-This project requires [Docker](https://www.docker.com/) and [Docker Compose](https://docs.docker.com/compose/) to run the development and production environments.  
+
+You can develop with Docker or with Nix. The [Nix section](#nix) explains the flake, which runs the development stack without Docker. The rest of this page uses Docker, which also runs production today.
+
+This project requires [Docker](https://www.docker.com/) and [Docker Compose](https://docs.docker.com/compose/) to run the development and production environments.
 Please ensure both are installed on your system before proceeding.
 
 ![Docker logo](https://www.docker.com/wp-content/uploads/2022/03/Moby-logo.png)
@@ -97,6 +99,30 @@ cp qgis-app/settings_local.py.templ qgis-app/settings_local.py
 - Edit settings_local.py file and set your environment variables
 
 **IMPORTANT NOTE**: As we are migrating to a declarative based infrastructure, it is preferable to use the `settings_local.py` file for all new Django variables. This file is ignored when commiting so please make sure you define your new variables with an example value (**NOT THE REAL ONE FOR SECRETS AND PASSWORDS**) inside the `settings_local.py.templ` file.
+
+### Where each setting comes from
+
+The settings read their configuration from two places. The environment holds whatever changes between a laptop, Docker and production. `settings_local.py` holds secrets and anything that has no environment variable. It loads last, so a value you set there wins.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DEBUG` | `True` | Accepts `true`, `1` or `yes` in any case. Turn it off on any public server. |
+| `DOMAIN_NAME` | unset | Public hostnames, comma separated. It fills `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`. While it is unset, the site answers any host. |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | `qgisplugins`, `qgisplugins`, empty, `/var/run/postgresql`, `5432` | The database connection. The `DATABASE_*` names from `.env` still work. |
+| `MEDIA_ROOT` | `/home/web/media/` | Where uploaded plugin packages are kept. |
+| `STATIC_ROOT` | `/home/web/static/` | Where `collectstatic` writes. |
+| `HAYSTACK_WHOOSH_PATH` | `qgis-app/whoosh_index` | Where the search index lives. |
+| `GEOIP_PATH` | `/var/opt/maxmind/` | The folder that holds `GeoLite2-City.mmdb`, which counts downloads per country. |
+| `GDAL_LIBRARY_PATH`, `GEOS_LIBRARY_PATH` | unset | Explicit paths to libgdal and libgeos. Leave them unset unless Django cannot find the libraries. |
+| `RABBITMQ_HOST`, `BROKER_URL` | `localhost`, `amqp://rabbitmq:5672` | The Celery broker. `BROKER_URL` is the one Celery uses. |
+| `SECRET_KEY` | unset | The signing key. You can also set it in `settings_local.py`. |
+| `DJANGO_LOCAL_SETTINGS` | `settings_local.py` | The local settings file. A bare name means the file next to `settings_docker.py`. An absolute path can point anywhere. |
+
+The settings also read the e-mail, Sentry, Metabase and LDAP variables. `.env.template` lists them with example values.
+
+When the database host starts with `/`, PostgreSQL reads it as the directory of a unix socket. That suits a local PostgreSQL. docker-compose passes its own host name instead.
+
+Rebuilding the search index deletes the `HAYSTACK_WHOOSH_PATH` directory and creates it again. Point it at a subdirectory of a volume, never at the mountpoint itself, or the rebuild fails.
 
 ### Spin up the development environment
 
@@ -182,25 +208,82 @@ For development in a containerized environment using VSCode:
 
 - Attach to the `qgis-plugins-devweb` container to work on the website.
 
-- For pre-commit and git hooks:
-  
-  1. Install dependencies inside the `maindev` container:
-
-    ```bash
-    make maindev-install-dep
-    ```
-
-  2. Attach to the `qgis-plugins-maindev` container to run pre-commit checks and perform git operations. The repository is located at `/srv/app` within the container.
+- For pre-commit and git hooks, use the [Nix development shell](#nix). It installs the hooks when you enter it.
 
 ### Nix
 
-Run the following command on this project root folder:
+The flake gives you the whole development stack without Docker. It brings Python, Node and a PostgreSQL with PostGIS that keeps its data inside your checkout. You need [Nix](https://nixos.org/) with flakes turned on.
 
-```sh
-nix-shell
-./vscode.sh
+#### Start the site
+
+1. Start the database, webpack, the Celery workers and the site with `nix run .#dev`.
+2. In a second terminal, enter the development shell with `nix develop`. If you use direnv, `cd` into the checkout and run `direnv allow` once instead.
+3. The first time, load the fixtures with `db-reset`.
+4. Open http://localhost:8000/ in your browser.
+
+#### Commands in the development shell
+
+| Command | What it does |
+|---|---|
+| `dev` | Starts the database, webpack, the Celery workers and the site on port 8000. Ctrl-C stops them all. |
+| `manage` | Runs a Django management command, for example `manage createsuperuser`. |
+| `tests` | Runs the Django test suite, or the test labels you pass. |
+| `db-reset` | Drops and recreates the database, migrates it and loads the fixtures. |
+| `db-restore` | Replaces the database with a `pg_dump` archive. |
+| `fetch-geoip` | Downloads the GeoLite2 City database into `.state/geoip`. |
+| `runserver` | Runs only the Django development server. |
+| `celery-worker` | Runs only the Celery worker. |
+| `qt6-worker` | Runs only the Qt6 check worker. It needs Linux. |
+| `webpack-watch` | Runs only the webpack watcher. |
+| `dev-help` | Lists these commands again. |
+
+Everything the stack writes lives in `.state/`: the database, uploads, the search index, the Celery queue and the GeoIP database. Delete that folder to start again from nothing.
+
+The shell also installs the pre-commit hooks, so you no longer need the `maindev` container for them.
+
+#### Configuration
+
+The stack needs no configuration. The shell exports the database socket and the paths, and `settings_nix.py` builds on `settings_docker.py`. To change something, create `qgis-app/settings_local.py` from the template as described above. It still applies last.
+
+The stack needs no RabbitMQ. Django and the two Celery workers pass tasks through a folder in `.state/celery`, so the security scan and the Qt6 check of an upload run in the background, as they do in production. Tasks that fetch from the site, such as the `plugins.xml` rebuild, ask your local server, never plugins.qgis.org.
+
+The Qt6 check runs `pyqt5_to_pyqt6.py` from the [pyqgis4-checker](https://github.com/qgis/pyqgis4-checker) flake, with QGIS 4 from nixpkgs and no Docker. That flake builds on Linux only, so on macOS the Qt6 check stays in progress.
+
+`dev` downloads the GeoIP database on its first start. Plugin downloads fail until it is in place, so run `fetch-geoip` if you started offline.
+
+To work against a copy of the live site, set these two values in `settings_local.py`:
+
+```python
+MEDIA_ROOT = '/home/you/data/plugins.qgis.org/media'
+QGISPLUGINS_BACKUP_DIR = '/home/you/data/plugins.qgis.org/backups'
 ```
-TODO: Install all dependecies when running nix-shell.
+
+`db-restore` then picks up `latest-gis.dmp` from that folder, and the uploads the restored rows point to resolve against the same media.
+
+#### Checks and formatting
+
+`nix flake check` runs the Django test suite against PostGIS inside the build sandbox. It also builds the package and the bundles. On Linux, it boots a NixOS virtual machine that runs the package under systemd. CI runs the same command.
+
+`nix fmt` formats the Nix and shell files.
+
+#### Deployment
+
+`nix build` produces the application closure. The flake exports no NixOS module, because the QGIS infrastructure's `qgis.djangoApp` module already manages PostgreSQL, nginx and certificates.
+
+| Program | Purpose |
+|---|---|
+| `qgis-plugins-manage` | The `manage.py` wrapper, for `migrate` and `collectstatic`. |
+| `qgis-plugins-celery` | Celery with the `plugins` app loaded. Run `qgis-plugins-celery worker` and `qgis-plugins-celery beat`. |
+| `qgis-plugins-qt6-worker` | The Qt6 check worker, from the separate `qgis-plugins-qt6-worker` package, so QGIS stays out of the site's closure. It consumes the `qt6` queue. Linux only. |
+| `qgis-plugins-uwsgi` | uWSGI with the Python 3 plugin, which nginx reaches over the uwsgi protocol. |
+| `fetch-geoip` | Downloads `GeoLite2-City.mmdb` into the folder you pass. Point `GEOIP_PATH` at it. |
+
+The package also publishes its program names, the WSGI module, the settings module and a base `uwsgi.ini`, so a host configuration can read them instead of repeating them. A deployment sets the variables from [Where each setting comes from](#where-each-setting-comes-from) and keeps its secrets in the file `DJANGO_LOCAL_SETTINGS` points to.
+
+Some parts still need work before the site can run from the closure alone:
+
+- `get_sustaining_members` writes into `qgis-app/templates`, which is read-only inside the closure. It needs its own path setting.
+- RabbitMQ is the host's job.
 
 
 ### Setup git-hooks and local linting
