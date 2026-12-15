@@ -40,3 +40,8 @@ AUTH_LDAP_USER_ATTR_MAP = {
 # Note this only bites once a real cache backend is configured: settings.py
 # still uses DummyCache, so nothing is cached today either way.
 AUTH_LDAP_CACHE_TIMEOUT = 3600
+
+AUTH_LDAP_CONNECTION_OPTIONS = {
+    ldap.OPT_NETWORK_TIMEOUT: 5,
+    ldap.OPT_TIMEOUT: 10,
+}
