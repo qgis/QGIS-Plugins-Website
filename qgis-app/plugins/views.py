@@ -152,10 +152,7 @@ def get_upload_message(scan_url: str) -> str:
     return _(
         "Your plugin is being validated. Security and quality checks are "
         "running in the background. You will receive an email with the results. "
-        f"<a href='{scan_url}'>Check validation status</a>. <br/>"
-        "Once the plugin process passes the automated checks, "
-        "it will still need manual approval, this could take from couple "
-        "of minutes to days depending on availability of volunteer."
+        f"<a href='{scan_url}'>Check validation status</a>."
     )
 
 
@@ -660,10 +657,6 @@ def plugin_upload(request):
 
                 new_version = PluginVersion(**version_data)
                 new_version.save()
-                msg = _(
-                    "The Plugin has been successfully uploaded. Security and quality checks are now running asynchronously. A Qt6 compliance check will be launched. The result is displayed on the plugin's version page."
-                )
-                messages.success(request, msg, fail_silently=True)
 
                 # Send Stage 1: Upload confirmation email
                 send_upload_confirmation_email(new_version)
