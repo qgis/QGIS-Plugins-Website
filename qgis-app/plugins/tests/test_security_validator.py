@@ -611,6 +611,18 @@ class ValidationResultsEmailTest(TestCase):
         self.assertIn("results@test.com", mail.outbox[0].to)
 
     @override_settings(DEBUG=False)
+    def test_validated_with_config_results_email_sent(self):
+        """Stage 2 email is sent when plugin is validated with config files."""
+        scan = self._make_scan(critical_count=0)
+        self.version.validation_status = VALIDATION_STATUS_VALIDATED_WITH_CONFIG
+
+        mail.outbox = []
+        _send_validation_results_email(self.version, scan)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("results@test.com", mail.outbox[0].to)
+
+    @override_settings(DEBUG=False)
     def test_blocked_results_email_sent(self):
         """Stage 2 email is sent when plugin is blocked (critical issues found)."""
         scan = self._make_scan(critical_count=2)
