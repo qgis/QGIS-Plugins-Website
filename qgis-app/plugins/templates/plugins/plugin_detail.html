@@ -263,14 +263,30 @@
         </div>
         <div>
             {% if not object.experimental and not object.stable %}
-            <div class="notification is-warning">
+            <div class="notification is-light">
                 {% trans "This plugin has no public version yet." %}
             </div>
-                {% if not object.is_email_confirmed %}
-                <div class="notification is-warning">
-                    {% trans "Please make sure that the plugin email is confirmed so that it can be approved." %}
-                    {% trans "For that, please check your inbox for a confirmation email or request a new one by clicking on 'Send Confirmation Email'" %}
-                </div>
+            {% endif %}
+
+            {% if not object.is_email_confirmed %}
+            <div class="notification is-danger is-light">
+                <strong>Email not confirmed:</strong> Please make sure that the plugin email is confirmed so that it can be reviewed.
+                For that, please check your inbox for a confirmation email or request a new one by clicking on <strong>'Send Confirmation Email'</strong>
+            </div>
+            {% endif %}
+            {% if user in object.editors %}
+                {% if object.is_email_confirmed and object.latest_version.is_available and not object.latest_version.approved %}
+                    <div class="notification is-danger is-light">
+                        <strong>Version {{ object.latest_version.version }} in review:</strong>
+                        The latest version of your plugin is awaiting approval. <br/><br/>
+                        Please note that the review team is under significant load due to AI-assisted plugin flood. <br/>
+                        The plugins approval is mainly carried out by volunteers and might take several days depending on their availability.
+                        Approval may also take longer during holidays.
+                        <br/>
+                        <br/>
+                        Please <strong>avoid emailing the developer mailing list </strong> to request expedited approval.
+                        For more information on the review duration, please refer to the <a href="{% url 'docs_faq' %}">FAQ</a> page.
+                    </div>
                 {% endif %}
             {% endif %}
 

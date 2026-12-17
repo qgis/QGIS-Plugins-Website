@@ -198,9 +198,7 @@ Plugin details: {version_url}
         if auto_approved:
             status_msg = "Your plugin has been automatically approved and is now available for download."
         else:
-            status_msg = "Your plugin is ready for review by an approver."
-            status_msg += " This could take from couple of minutes to days depending on"
-            status_msg += " availability of volunteer."
+            status_msg = "Your plugin is now waiting for review by an approver."
         message = f"""Good news! All security and quality checks passed for your plugin.
 
 Plugin: {plugin.name}
@@ -215,6 +213,16 @@ View detailed results: {security_url}
 
 Please also make sure that the plugin email is confirmed so that it can be approved.
 If you have not confirmed your email, please check your inbox for a confirmation email or request a new one from your plugin's page.
+"""
+        if not auto_approved:
+            message += f"""
+Please note that the review team is under significant load due to the AI-assisted plugin flood.
+Plugin approval is mainly carried out by volunteers and might take several days depending on their availability.
+Approval may also take longer during holidays.
+
+Please check your email or your plugin version page for feedback, and avoid emailing the developer mailing list to request expedited approval.
+For more information on the review duration, see the FAQ: https://{domain}/docs/faq
+If you need more details, please write to plugins@qgis.org.
 """
     else:
         # blocked
