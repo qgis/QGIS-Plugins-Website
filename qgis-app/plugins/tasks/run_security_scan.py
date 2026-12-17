@@ -137,21 +137,14 @@ def run_security_scan_task(
     plugin_version.save(update_fields=["validation_status", "approved"])
     # Send the email confirmation as soon as validation passes, so the author
     # can verify before an approver acts (manual approval is gated on it).
-    if plugin_version.validation_status == VALIDATION_STATUS_VALIDATED:
+    if plugin_version.is_available:
         _fire_confirmation_task(plugin_version.plugin_id)
 
     # Send validation results email to maintainer(s)
     _send_validation_results_email(plugin_version, security_scan)
 
     # Notify staff approvers when a non-trusted plugin is ready for review
-    if (
-        plugin_version.validation_status
-        in (
-            VALIDATION_STATUS_VALIDATED,
-            VALIDATION_STATUS_VALIDATED_WITH_CONFIG,
-        )
-        and not plugin_version.approved
-    ):
+    if plugin_version.is_available and not plugin_version.approved:
         _notify_staff_for_review(plugin_version)
 
 
@@ -192,7 +185,7 @@ The security scan could not be completed due to a tool error, but your plugin ha
 
 Plugin details: {version_url}
 """
-    elif plugin_version.validation_status == "validated":
+    elif plugin_version.is_available:
         auto_approved = plugin_version.approved
         subject = f"Plugin Validation Results: {plugin.name} v{plugin_version.version} - All Checks Passed"
         if auto_approved:
