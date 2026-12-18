@@ -332,14 +332,14 @@ def confirmed_email_exists():
 
 class FeedbackCompletedPlugins(models.Manager):
     """
-    Show only unapproved plugins with resolved feedbacks
+    Show only unapproved plugins with resolved feedbacks in the latest version
     Excludes soft-deleted plugins and plugins whose maintainer is blocked.
     """
 
     def get_queryset(self):
         feedback_count_subquery = (
             PluginVersionFeedback.objects.filter(
-                version=OuterRef("pluginversion"), is_completed=True
+                version=OuterRef("latest_version_id"), is_completed=True
             )
             .values("version")
             .annotate(completed_count=Count("id"))
@@ -351,6 +351,12 @@ class FeedbackCompletedPlugins(models.Manager):
             PluginVersion.objects.filter(plugin=OuterRef("pk"))
             .order_by("-created_on")
             .values("approved")[:1]
+        )
+
+        latest_version_id = (
+            PluginVersion.objects.filter(plugin=OuterRef("pk"))
+            .order_by("-created_on")
+            .values("id")[:1]
         )
 
         # A blocked latest version must be fixed by the author before review
@@ -374,6 +380,7 @@ class FeedbackCompletedPlugins(models.Manager):
             .exclude(latest_version_status=VALIDATION_STATUS_BLOCKED)
             .exclude(maintainer__is_active=False)
             .annotate(
+                latest_version_id=Subquery(latest_version_id),
                 total_feedback_count=Count("pluginversion__feedback"),
                 completed_feedback_count=Subquery(feedback_count_subquery),
             )
@@ -393,7 +400,7 @@ class FeedbackCompletedPlugins(models.Manager):
 
 class FeedbackReceivedPlugins(models.Manager):
     """
-    Show only unapproved plugins with a pending feedback
+    Show only unapproved plugins with a pending feedback in the latest version
     Excludes soft-deleted plugins and plugins whose maintainer is blocked.
     """
 
@@ -402,6 +409,12 @@ class FeedbackReceivedPlugins(models.Manager):
             PluginVersion.objects.filter(plugin=OuterRef("pk"))
             .order_by("-created_on")
             .values("approved")[:1]
+        )
+
+        latest_version_id = (
+            PluginVersion.objects.filter(plugin=OuterRef("pk"))
+            .order_by("-created_on")
+            .values("id")[:1]
         )
 
         # A blocked latest version must be fixed by the author before review
@@ -413,7 +426,7 @@ class FeedbackReceivedPlugins(models.Manager):
 
         feedback_count_subquery = (
             PluginVersionFeedback.objects.filter(
-                version=OuterRef("pluginversion"), is_completed=False
+                version=OuterRef("latest_version_id"), is_completed=False
             )
             .values("version")
             .annotate(received_count=Count("id"))
@@ -428,6 +441,7 @@ class FeedbackReceivedPlugins(models.Manager):
                 is_deleted=False,
             )
             .annotate(
+                latest_version_id=Subquery(latest_version_id),
                 latest_version_approved=Subquery(latest_version),
                 latest_version_status=Subquery(latest_version_status),
                 has_confirmed_email=confirmed_email_exists(),
@@ -460,10 +474,26 @@ class FeedbackPendingPlugins(models.Manager):
     """
 
     def get_queryset(self):
+
+        feedback_count_subquery = (
+            PluginVersionFeedback.objects.filter(
+                version=OuterRef("latest_version_id"),
+            )
+            .values("version")
+            .annotate(feedback_count=Count("id"))
+            .values("feedback_count")
+        )
+
         latest_version = (
             PluginVersion.objects.filter(plugin=OuterRef("pk"))
             .order_by("-created_on")
             .values("approved")[:1]
+        )
+
+        latest_version_id = (
+            PluginVersion.objects.filter(plugin=OuterRef("pk"))
+            .order_by("-created_on")
+            .values("id")[:1]
         )
 
         # A blocked latest version must be fixed by the author before review
@@ -476,19 +506,17 @@ class FeedbackPendingPlugins(models.Manager):
         return (
             super(FeedbackPendingPlugins, self)
             .get_queryset()
-            .filter(
-                deprecated=False,
-                is_deleted=False,
-            )
+            .filter(deprecated=False, is_deleted=False)
             .annotate(
+                latest_version_id=Subquery(latest_version_id),
                 latest_version_approved=Subquery(latest_version),
                 latest_version_status=Subquery(latest_version_status),
                 has_confirmed_email=confirmed_email_exists(),
-                total_feedback_count=Count("pluginversion__feedback"),
+                total_feedback_count=Subquery(feedback_count_subquery),
             )
             .filter(
                 latest_version_approved=False,
-                total_feedback_count=0,
+                total_feedback_count__isnull=True,
                 has_confirmed_email=True,
             )
             .exclude(latest_version_status=VALIDATION_STATUS_BLOCKED)
